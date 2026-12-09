@@ -2,6 +2,8 @@
 import { Fragment } from 'react';
 import type { Agent, Corral } from '@droverstatus/shared';
 import { api } from '../api';
+import { useUsage } from '../useUsage';
+import { UsageCard } from './UsageCard';
 import { askKill, errMsg, isStuck, relTime, type Node } from '../util';
 import type { Tab } from '../route';
 import { AgentScreen } from './AgentScreen';
@@ -32,6 +34,7 @@ function ResumeCmd({ id }: { id: string }) {
 export function NodeDetail(p: { corral: Corral; node: Node; tab: Tab; onTab: (t: Tab) => void; onError: (m: string) => void }) {
   const { corral: c, node, tab, onError } = p;
   const isDrover = node.kind === 'drover';
+  const { usage, error: usageError } = useUsage(c.hid, tab === 'overview');
   const id = node.kind === 'agent' ? node.id : 'drover';
   const a: Agent | undefined = node.kind === 'agent' ? c.agents.find((x) => x.id === node.id) : undefined;
   if (node.kind === 'agent' && !a) return <p data-testid="agent-gone" className="empty-note">Agent {node.id} no longer exists</p>;
@@ -85,6 +88,7 @@ export function NodeDetail(p: { corral: Corral; node: Node; tab: Tab; onTab: (t:
       <div className={`tab-body ${tab === 'screen' ? 'fill' : ''}`} data-testid={`tabpanel-${tab}`}>
         {tab === 'overview' && <>
           <section className="card-x"><h3><Icon n="overview" /> {isDrover ? 'Drover' : 'Agent'}</h3><Kv rows={rows} /></section>
+          <UsageCard usage={usage} error={usageError} id={id} />
           {a && !c.closed && <AgentControls key={`${a.id}:${a.model}:${a.perm}:${a.purpose}`} hid={c.hid} agent={a} onError={onError} />}
         </>}
         {tab === 'tasks' && <section className="card-x flush">{tasks.length === 0 ? <p className="empty-note p">No tasks owned by {id}</p> : <TaskList tasks={tasks} actions={c.closed ? undefined : taskActions(c.hid, (f) => f().catch((e) => onError(errMsg(e))))} />}</section>}

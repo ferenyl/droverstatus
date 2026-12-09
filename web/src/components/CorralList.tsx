@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { useEffect, useState } from 'react';
-import type { Corral } from '@droverstatus/shared';
+import { byNewest, type Corral } from '@droverstatus/shared';
 import { attention, badge, counts, nodeState, type Node } from '../util';
 import { Icon } from './Icon';
 
@@ -35,7 +35,7 @@ export function CorralList(p: {
       return n;
     });
   const needle = q.trim().toLowerCase();
-  const list = p.corrals.filter(
+  const list = [...p.corrals].sort(byNewest).filter(
     (c) =>
       (p.showClosed || !c.closed) &&
       (!needle || [c.slug, c.hid, ...c.agents.map((a) => a.id)].some((s) => s.toLowerCase().includes(needle))),

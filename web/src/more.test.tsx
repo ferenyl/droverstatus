@@ -144,6 +144,16 @@ describe('tree details', () => {
     rerender(<CorralList corrals={cs} showClosed {...props} />);
     expect(screen.getByTestId('tree-corral-bbbbbbbb')).not.toBeNull();
   });
+  it('orders the corrals newest created first, regardless of the order given', () => {
+    const cs = [
+      corral({ hid: 'aaaaaaa1', slug: 'old', created: '2026-01-01T00:00:00.000Z' }),
+      corral({ hid: 'aaaaaaa2', slug: 'new', closed: true, created: '2026-03-01T00:00:00.000Z' }),
+      corral({ hid: 'aaaaaaa3', slug: 'mid', created: '2026-02-01T00:00:00.000Z' }),
+    ];
+    render(<CorralList corrals={cs} showClosed onShowClosed={() => {}} onSelect={() => {}} />);
+    const ids = screen.getAllByTestId(/^tree-corral-/).map((e) => e.getAttribute('data-testid'));
+    expect(ids).toEqual(['tree-corral-aaaaaaa2', 'tree-corral-aaaaaaa3', 'tree-corral-aaaaaaa1']);
+  });
   it('nodeState maps closed/dead over agent state', () => {
     expect(nodeState(corral({ closed: true }), 'busy')).toBe('closed');
     expect(nodeState(corral({ liveness: 'dead' }), 'busy')).toBe('dead');

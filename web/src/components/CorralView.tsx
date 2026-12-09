@@ -2,9 +2,10 @@
 import { useState } from 'react';
 import type { Corral } from '@droverstatus/shared';
 import { api } from '../api';
+import { useUsage } from '../useUsage';
 import { askKill, badge, counts, errMsg, loadPref, savePref } from '../util';
 import type { Tab } from '../route';
-import { AgentTable } from './AgentTable';
+import { AgentTable, UsageCell, tokens } from './AgentTable';
 import { TaskList, taskActions } from './TaskList';
 import { FlowControl } from './FlowControl';
 import { CorralBoard } from './CorralBoard';
@@ -25,6 +26,9 @@ export function CorralView(p: { corral: Corral; tab: Tab; onTab: (t: Tab) => voi
   const [taskStory, setTaskStory] = useState(() => (c.stories.some((s) => s.id === loadPref('taskStory')) ? loadPref('taskStory') : ''));
   const [reviving, setReviving] = useState(false);
   const shownTasks = taskStory ? c.tasks.filter((t) => t.story === taskStory) : c.tasks;
+  const { usage, error: usageError } = useUsage(c.hid, tab === 'overview');
+  const total = usage?.reduce((s, u) => s + u.input + u.cache_write + u.cache_read, 0) ?? 0;
+  const gone = usage?.filter((u) => u.state !== 'live' && u.agent !== 'drover' && !c.agents.some((a) => a.id === u.agent)) ?? [];
   return (
     <div data-testid="corral-view" className="pane-in">
       <PaneHeader
@@ -65,9 +69,19 @@ export function CorralView(p: { corral: Corral; tab: Tab; onTab: (t: Tab) => voi
                   <button className="btn btn-sm btn-outline theme-secondary" data-testid="copy-attach" onClick={() => navigator.clipboard?.writeText(attach)}><Icon n="copy" /> Copy</button>
                 </dd>
                 {c.drover_version && <><dt>plugin</dt><dd data-testid="drover-version" className="mono">{c.drover_version}{c.schema != null && ` · schema ${c.schema}`}</dd></>}
-                <dt>drover</dt><dd>{c.drover.model} <span data-testid="drover-state" className={`pill pill-${c.drover.status.state}`}><StateIcon state={c.drover.status.state} />{c.drover.status.state}</span></dd>
+                <dt>drover</dt><dd>{c.drover.model} <span data-testid="drover-state" className={`pill pill-${c.drover.status.state}`}><StateIcon state={c.drover.status.state} />{c.drover.status.state}</span> <UsageCell u={usage?.find((u) => u.agent === 'drover')} testId="drover-usage" /></dd>
                 {!c.closed && <><dt>flow</dt><dd><FlowControl key={JSON.stringify(c.flow ?? null)} hid={c.hid} flow={c.flow} onError={p.onError} /></dd></>}
                 <dt>agents</dt><dd className="mono">{n.busy} busy · {n.idle} idle · {n.blocked} blocked</dd>
+                {usageError && <><dt>tokens</dt><dd data-testid="usage-error" className="empty-note" title={usageError}>usage unavailable (needs a drover.sh with `usage --json`)</dd></>}
+                {usage && usage.length > 0 && (
+                  <>
+                    <dt>tokens</dt>
+                    <dd data-testid="corral-usage" className="mono">
+                      {tokens(total)} in · {tokens(usage.reduce((s, u) => s + u.output, 0))} out (all agents and the drover)
+                      {gone.length > 0 && <> · gone: {gone.map((u) => <span key={u.agent}>{u.agent} <UsageCell u={u} testId={`gone-usage-${u.agent}`} /> </span>)}</>}
+                    </dd>
+                  </>
+                )}
                 {c.story_mode && (
                   <>
                     <dt>story mode</dt>
@@ -83,7 +97,7 @@ export function CorralView(p: { corral: Corral; tab: Tab; onTab: (t: Tab) => voi
             <section className="card-x">
               <h3><Icon n="screen" /> Agents</h3>
               {c.agents.length === 0 ? <p className="empty-note">No agents yet</p> : (
-                <AgentTable corral={c} onScreen={p.onOpenAgent} onKill={(id) => { const k = askKill(id); if (k) void act(() => api.kill(c.hid, id, k.reason)); }} />
+                <AgentTable corral={c} usage={usage} onScreen={p.onOpenAgent} onKill={(id) => { const k = askKill(id); if (k) void act(() => api.kill(c.hid, id, k.reason)); }} />
               )}
             </section>
           </>

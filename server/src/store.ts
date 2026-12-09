@@ -2,7 +2,7 @@
 import { EventEmitter } from 'node:events';
 import { open, readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { HID_RE } from '@droverstatus/shared';
+import { HID_RE, byNewest } from '@droverstatus/shared';
 import type { Agent, AgentStatus, Corral, Flow, Liveness, DocEntry, Message, ReportMeta, Story, StoryMode, Task } from '@droverstatus/shared';
 
 async function stamp(file: string): Promise<string | undefined> {
@@ -263,8 +263,10 @@ export async function buildCorral(root: string, hid: string, liveness: Liveness)
   // closed corrals are history: skip the logs
   const inbox = reg.closed === true ? undefined : await tailLines(join(dir, 'inbox', 'drover.log'));
   const messages = reg.closed === true ? undefined : await tailLines(join(dir, 'messages.log'));
+  const born = (await stat(dir).catch(() => undefined))?.birthtimeMs;
   return {
     hid,
+    created: born ? new Date(born).toISOString() : undefined,
     session: reg.session ?? '',
     project: reg.project ?? '',
     slug: reg.slug ?? '',
@@ -306,7 +308,7 @@ export class Store extends EventEmitter {
   }
 
   list(): Corral[] {
-    return [...this.corrals.values()].sort((a, b) => a.slug.localeCompare(b.slug) || a.hid.localeCompare(b.hid));
+    return [...this.corrals.values()].sort(byNewest);
   }
 
   get(hid: string): Corral | undefined {

@@ -37,6 +37,7 @@ describe('routes', () => {
   new) echo "HID=cccccccc";;
   close) [[ $3 == --keep-worktrees || $3 == --remove-worktrees ]] || { echo "/w/x br dirty"; echo "wt" >&2; exit 4; };;
   read) echo screen;;
+  usage) [[ $2 == bbbbbbbb ]] && { echo "boom" >&2; exit 3; }; [[ $3 == --json ]] && echo '[{"agent":"dev","state":"live","input":10,"cache_write":20,"cache_read":30,"output":5,"requests":2}]';;
   fail) exit 2;;
 esac`,
     );
@@ -64,6 +65,20 @@ esac`,
     expect((await req('POST', '/api/corrals/zz/revive')).statusCode).toBe(400);
     expect((await req('POST', '/api/corrals/dddddddd/revive')).statusCode).toBe(404);
     expect((await req('DELETE', '/api/corrals/aaaaaaaa/agents/nobody')).statusCode).toBe(404);
+  });
+  it('usage: parsed from usage --json, cached per corral for 30 s', async () => {
+    const r = await req('GET', '/api/corrals/aaaaaaaa/usage');
+    expect([r.statusCode, r.json()]).toEqual([200, [{ agent: 'dev', state: 'live', input: 10, cache_write: 20, cache_read: 30, output: 5, requests: 2 }]]);
+    await req('GET', '/api/corrals/aaaaaaaa/usage');
+    expect(readFileSync(`${sh}.log`, 'utf8').split('\n').filter((l) => l === 'usage aaaaaaaa --json')).toHaveLength(1);
+    expect((await req('GET', '/api/corrals/dddddddd/usage')).statusCode).toBe(404);
+  });
+  it('usage: a CLI failure is an error and is not cached (next request runs the CLI again)', async () => {
+    const run = () => readFileSync(`${sh}.log`, 'utf8').split('\n').filter((l) => l === 'usage bbbbbbbb --json').length;
+    for (const n of [1, 2]) {
+      const r = await req('GET', '/api/corrals/bbbbbbbb/usage');
+      expect([r.statusCode, r.json().code, run()]).toEqual([500, 3, n]);
+    }
   });
   it('revive guard: closed -> 409', async () => {
     expect((await req('POST', '/api/corrals/bbbbbbbb/revive')).statusCode).toBe(409);

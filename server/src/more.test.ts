@@ -104,3 +104,18 @@ describe('SSE', () => {
     await app.close();
   });
 });
+
+describe('corral history order', () => {
+  it('lists newest created first (not by name)', async () => {
+    const root = join(tmp, 'order');
+    corral(root, 'aaaaaaa1', { session: 's1', slug: 'zeta' });
+    await sleep(30);
+    corral(root, 'aaaaaaa2', { session: 's2', slug: 'alpha', closed: true });
+    await sleep(30);
+    corral(root, 'aaaaaaa3', { session: 's3', slug: 'mid' });
+    const store = new Store(root);
+    await store.scan();
+    expect(store.list().map((c) => c.slug)).toEqual(['mid', 'alpha', 'zeta']);
+    expect(store.list().every((c) => !Number.isNaN(Date.parse(c.created ?? '')))).toBe(true);
+  });
+});

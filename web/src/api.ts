@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import type { ApiError, AuthSession, Corral, LoginBody, Message, Model, PasswordBody, ServerEvent, Worktree } from '@droverstatus/shared';
+import type { ApiError, AuthSession, Corral, LoginBody, Message, Model, PasswordBody, ServerEvent, Usage, Worktree } from '@droverstatus/shared';
 
 export class ApiFail extends Error {
   constructor(public body: ApiError, public status: number) {
@@ -59,6 +59,7 @@ export const api = {
   doc: (hid: string, path: string) => call<string>('GET', api.docUrl(hid, path)),
   brief: (hid: string) => call<string>('GET', `${base(hid)}/brief`),
   worktrees: (hid: string) => call<Worktree[]>('GET', `${base(hid)}/worktrees`),
+  usage: (hid: string) => call<Usage[]>('GET', `${base(hid)}/usage`),
   report: (hid: string, id: string) => call<string>('GET', `${base(hid)}/reports/${id}`),
 };
 

@@ -7,3 +7,4 @@ playwright-report
 .DS_Store
 coverage
 e2e/.auth/
+.trace-mcp/

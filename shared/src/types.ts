@@ -26,6 +26,18 @@ export interface AgentStatus {
   since?: string;
 }
 
+/** `drover.sh usage <hid> --json` (drover >= 0.15.11): tokens per agent over all its transcripts, the drover included */
+export interface Usage {
+  agent: string;
+  /** live: running now; killed/closed: gone, kept in reports/usage.log; cleared: only transcripts a /clear left */
+  state: 'live' | 'killed' | 'closed' | 'cleared';
+  input: number;
+  cache_write: number;
+  cache_read: number;
+  output: number;
+  requests: number;
+}
+
 export interface Agent {
   id: string;
   model?: string;
@@ -140,6 +152,8 @@ export interface Corral {
   project: string;
   slug: string;
   closed: boolean;
+  /** ISO time the corral dir was created (registry has no timestamp); absent when the filesystem has no birth time */
+  created?: string;
   /** close is running (registry closing_at set, not yet closed) */
   closing?: boolean;
   liveness: Liveness;
@@ -207,3 +221,7 @@ export interface PasswordBody {
 
 export const HID_RE = /^[0-9a-f]{8}$/;
 export const KEBAB_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** corral history order: newest created first; without a creation time last, then by name */
+export const byNewest = (a: Pick<Corral, 'created' | 'slug' | 'hid'>, b: Pick<Corral, 'created' | 'slug' | 'hid'>) =>
+  (b.created ?? '').localeCompare(a.created ?? '') || a.slug.localeCompare(b.slug) || a.hid.localeCompare(b.hid);

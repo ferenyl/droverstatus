@@ -6,7 +6,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { FLOWS, HID_RE, KEBAB_RE, MODELS, PERM_MODES, TRACKER_STEPS } from '@droverstatus/shared';
 import type { ApiError, Corral, ServerEvent } from '@droverstatus/shared';
 import type { CliResult, DroverCli } from './droverCli.js';
-import { parseWorktrees } from './droverCli.js';
+import { parseUsage, parseWorktrees } from './droverCli.js';
 import { docsOf, parseMessages, tailLines } from './store.js';
 import type { Store } from './store.js';
 
@@ -342,6 +342,24 @@ export function registerRoutes(app: FastifyInstance, { store, cli, root, project
     if (!corralOr404(req.params.hid, reply)) return;
     const r = await cli.worktrees(req.params.hid);
     return r.ok ? parseWorktrees(r.stdout) : cliFail(reply, r);
+  });
+
+  // the CLI reads every transcript: one run per corral per 30 s, however many viewers ask. Failures are not kept
+  const usageCache = new Map<string, { at: number; run: Promise<CliResult> }>();
+  app.get<{ Params: { hid: string } }>('/api/corrals/:hid/usage', async (req, reply) => {
+    const { hid } = req.params;
+    if (!corralOr404(hid, reply)) return;
+    let hit = usageCache.get(hid);
+    if (!hit || Date.now() - hit.at >= 30_000) {
+      hit = { at: Date.now(), run: cli.usage(hid) };
+      usageCache.set(hid, hit);
+    }
+    const r = await hit.run;
+    if (!r.ok) {
+      if (usageCache.get(hid) === hit) usageCache.delete(hid);
+      return cliFail(reply, r);
+    }
+    return parseUsage(r.stdout);
   });
 
   app.get<{ Params: { hid: string; id: string } }>('/api/corrals/:hid/reports/:id', async (req, reply) => {

@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Worktree } from '@droverstatus/shared';
+import type { Usage, Worktree } from '@droverstatus/shared';
 
 export interface CliResult {
   ok: boolean;
@@ -103,6 +103,11 @@ export class DroverCli {
     return this.run(['worktrees', hid], 30_000);
   }
 
+  /** reads every agent's transcript: callers should cache it */
+  usage(hid: string) {
+    return this.run(['usage', hid, '--json'], 30_000);
+  }
+
   revive(hid: string) {
     return this.run(['revive', hid], 120_000, true);
   }
@@ -110,6 +115,41 @@ export class DroverCli {
   read(hid: string, id: string, lines = 40) {
     return this.run(['read', hid, id, String(lines)], 10_000);
   }
+}
+
+const USAGE_STATES: readonly string[] = ['live', 'killed', 'closed', 'cleared'];
+const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0);
+
+/**
+ * usage --json prints one array; an older drover.sh prints a table instead, which gives [].
+ * Numbers missing or not numeric count as 0; one agent id can appear several times (live + cleared transcripts): summed per agent.
+ */
+export function parseUsage(out: string): Usage[] {
+  let v: unknown;
+  try {
+    v = JSON.parse(out);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(v)) return [];
+  const by = new Map<string, Usage>();
+  for (const e of v) {
+    if (!e || typeof e !== 'object' || typeof (e as Usage).agent !== 'string') continue;
+    const r = e as Record<string, unknown>;
+    const state = (USAGE_STATES.includes(r.state as string) ? r.state : 'closed') as Usage['state'];
+    const cur = by.get(r.agent as string);
+    if (!cur) {
+      by.set(r.agent as string, { agent: r.agent as string, state, input: num(r.input), cache_write: num(r.cache_write), cache_read: num(r.cache_read), output: num(r.output), requests: num(r.requests) });
+      continue;
+    }
+    cur.input += num(r.input);
+    cur.cache_write += num(r.cache_write);
+    cur.cache_read += num(r.cache_read);
+    cur.output += num(r.output);
+    cur.requests += num(r.requests);
+    if (state === 'live') cur.state = 'live';
+  }
+  return [...by.values()];
 }
 
 /** close exit 4 prints "<path> <branch> <dirty|clean>" lines (branch is empty for a detached HEAD) */
