@@ -22,13 +22,14 @@ export class DroverCli {
    */
   constructor(private bin: string, private timeoutMs = 30_000, private detached = false) {}
 
-  run(args: string[], timeout = this.timeoutMs, detach = false): Promise<CliResult> {
+  /** cwd: drover.sh records it (new: the drover's working dir) */
+  run(args: string[], timeout = this.timeoutMs, detach = false, cwd?: string): Promise<CliResult> {
     const [file, argv] =
       detach && this.detached
-        ? ['systemd-run', ['--user', '--pipe', '--wait', '--quiet', '--collect', ...FORWARD_ENV.filter((k) => process.env[k] !== undefined).flatMap((k) => ['-E', k]), 'systemd-run', '--user', '--scope', '--quiet', '--collect', this.bin, ...args]]
+        ? ['systemd-run', ['--user', '--pipe', '--wait', '--quiet', '--collect', ...(cwd ? [`--working-directory=${cwd}`] : []), ...FORWARD_ENV.filter((k) => process.env[k] !== undefined).flatMap((k) => ['-E', k]), 'systemd-run', '--user', '--scope', '--quiet', '--collect', this.bin, ...args]]
         : [this.bin, args];
     return new Promise((resolve) => {
-      execFile(file, argv, { timeout, maxBuffer: 4 << 20 }, (err, stdout, stderr) => {
+      execFile(file, argv, { timeout, maxBuffer: 4 << 20, cwd }, (err, stdout, stderr) => {
         const e = err as (NodeJS.ErrnoException & { code?: number | string; killed?: boolean }) | null;
         const code = !e ? 0 : typeof e.code === 'number' ? e.code : 1;
         const extra = !e || typeof e.code === 'number' ? '' : e.killed ? 'timeout' : `${e.code ?? 'error'}: ${e.message}`;
@@ -42,7 +43,7 @@ export class DroverCli {
     try {
       const file = join(tmp, 'brief.md');
       await writeFile(file, brief);
-      const r = await this.run(['new', slug, dir, '--brief', file], 120_000, true);
+      const r = await this.run(['new', slug, dir, '--brief', file], 120_000, true, dir);
       return { ...r, hid: /^HID=([0-9a-f]{8})$/m.exec(r.stdout)?.[1] };
     } finally {
       await rm(tmp, { recursive: true, force: true });
