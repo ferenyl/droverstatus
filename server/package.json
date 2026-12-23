@@ -11,7 +11,7 @@
     "@droverstatus/shared": "*",
     "@fastify/static": "^11.0.0",
     "chokidar": "^6.0.1",
-    "fastify": "^5.12.9",
+    "fastify": "^5.12.10",
     "tsx": "^4.23.16"
   },
   "devDependencies": {
